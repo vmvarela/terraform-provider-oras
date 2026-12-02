@@ -159,9 +159,10 @@ env:
   GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-The default Actions `GITHUB_TOKEN` has `read:packages` and `write:packages` but **not**
-`delete:packages` — use a PAT only if you explicitly delete manifests. Retention is disabled
-on GHCR.
+The default Actions `GITHUB_TOKEN` has `read:packages` and `write:packages`, but not
+the classic PAT scope `delete:packages`. Explicit manifest deletion needs either a classic
+PAT with `delete:packages` or an Actions token with administrative access to the package.
+Automatic retention is disabled on GHCR.
 
 ## Troubleshooting
 

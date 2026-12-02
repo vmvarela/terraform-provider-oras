@@ -127,7 +127,8 @@ When `max_versions > 0`, a write:
 
 1. Reads the current version: `org.terraform.state.version` of the manifest
    behind `state-<id>`. If that annotation is absent, it uses the highest
-   version tag whose manifest belongs to the workspace, or 0 if there is no state.
+   version tag whose manifest belongs to the workspace, or 0 if no verified
+   version tags remain.
 2. Publishes a manifest with version `current + 1`: first `state-<id>`, then
    `stver-<id>-v<N>`. The current and history manifests share the state layer
    but have different digests: the history manifest carries
@@ -136,7 +137,8 @@ When `max_versions > 0`, a write:
 Concurrent writers may pick the same number or skip numbers (see
 [architecture §6](architecture.md#6-versioning--allocation-race)).
 
-After each versioned write, retention runs asynchronously and best-effort:
+After each versioned write, retention is requested asynchronously on a
+best-effort basis; it may be skipped when the worker pool is full:
 
 - It keeps the `max_versions` highest versions and deletes only the exact
   verified history manifests behind older version tags.
@@ -147,8 +149,9 @@ After each versioned write, retention runs asynchronously and best-effort:
   next write retries it.
 
 On GHCR, automatic version retention is disabled: `max_versions` does not
-prune history. Explicitly deleting a version may use the GitHub Packages API
-and requires the `delete:packages` scope.
+prune history. Explicitly deleting a version may use the GitHub Packages API.
+A classic PAT needs `delete:packages`; an Actions `GITHUB_TOKEN` with
+administrative access to the package can also delete.
 
 ## 6. Locks
 

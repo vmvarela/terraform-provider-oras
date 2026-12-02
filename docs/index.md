@@ -79,7 +79,7 @@ A runnable version lives in [`examples/main.tf`](../examples/main.tf).
 | `url`            | ✓        | —                     | `oci://<registry>/<repository>`; registry may include a port |
 | `compression`    |          | `false`               | Gzip the state layer |
 | `lock_ttl`       |          | —                     | Non-renewing lease (`15m`, `1h`), based on local clocks. Expiry can refuse state persistence after infrastructure changes. Unset/`0` means locks never expire |
-| `max_versions`   |          | `0` (versioning disabled) | Versions retained per workspace. `1` keeps only the current state; `0` keeps no version tags, allocates no versions, and prunes nothing |
+| `max_versions`   |          | `0` (versioning disabled) | Versions retained per workspace. `1` requests only the current state; `0` keeps no version tags and allocates no versions. Retention is best-effort on other registries and disabled on GHCR, so history may remain |
 | `max_state_size` |          | `268435456` (256 MiB) | Hard read/write limit; guards against a corrupted or malicious layer |
 
 ## Provider Arguments
@@ -136,16 +136,16 @@ uncertain and partial publication outcomes and the pinned Terraform experiment.
 
 ## Version Retention
 
-When `max_versions > 0`, pruning runs asynchronously after each write (goroutine pool capped at 3). During pruning, version tags are grouped by manifest digest so a digest shared by several version tags is deleted once, not once per tag; each write stamps a fresh `updated_at` timestamp, so identical state bytes still produce a new manifest digest — digest grouping is a deletion strategy, not write deduplication. The current state manifest is never deleted.
+When `max_versions > 0`, each write requests asynchronous, best-effort pruning (goroutine pool capped at 3). The engine may skip it when the pool is full. During pruning, version tags are grouped by manifest digest so a digest shared by several version tags is deleted once, not once per tag; each write stamps a fresh `updated_at` timestamp, so identical state bytes still produce a new manifest digest — digest grouping is a deletion strategy, not write deduplication. The current state manifest is never deleted.
 
-On GHCR, automatic version retention is disabled: `max_versions` does not prune history. Explicitly deleting a version may use the GitHub Packages API and requires the `delete:packages` scope. Evidence precision: the 405 fallback branch is unit-tested against a simulated 405 registry; live GHCR integration is env-gated and does not necessarily prove the 405 branch executed. Registry-specific, not portable.
+On GHCR, automatic version retention is disabled: `max_versions` does not prune history. Explicitly deleting a version may use the GitHub Packages API. A classic PAT needs `delete:packages`; an Actions `GITHUB_TOKEN` with administrative access to the package can also delete. Evidence precision: the 405 fallback branch is unit-tested against a simulated 405 registry; live GHCR integration is env-gated and does not necessarily prove the 405 branch executed. Registry-specific, not portable.
 
 Integration tests should call `client.WaitForRetention()` before asserting on tag state.
 
 ## Limitations
 
 - Alpha Terraform only. Stable releases (including 1.16.x) do not support pluggable state storage. See [Compatibility](guides/compatibility.md) for the tested baseline and unsupported versions.
-- GHCR automatic pruning is disabled; explicit deletion needs `delete:packages`.
+- GHCR automatic pruning is disabled; explicit deletion needs a classic PAT with `delete:packages` or an Actions token with package admin access.
 - No migration tool. Use `terraform state pull` and `terraform state push` to move existing state in.
 
 For storage internals, the locking model, race windows, failure behavior, and
