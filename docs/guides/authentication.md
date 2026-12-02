@@ -32,9 +32,10 @@ For ghcr.io, `GHCR_TOKEN` and `GITHUB_TOKEN` are also checked. A classic PAT nee
 - `write:packages` — write state
 - `delete:packages` — optional; only needed for explicit manifest deletion.
 
-Fine-grained PATs use the Packages permission instead. An Actions `GITHUB_TOKEN` can write
-with `packages: write`; explicit deletion also depends on the workflow and the
-repository/package policy. GHCR automatic `max_versions` retention is disabled. Evidence
+GHCR does not support fine-grained PATs for registry authentication. An Actions
+`GITHUB_TOKEN` can write when the workflow grants `packages: write` and the
+repository/package policy permits it; explicit deletion also depends on those policies.
+GHCR automatic `max_versions` retention is disabled. Evidence
 precision: the 405 fallback branch is unit-tested against a simulated 405 registry; live
 GHCR integration is env-gated and does not necessarily prove the 405 branch executed.
 Registry-specific, not portable.
@@ -163,10 +164,11 @@ env:
   GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-The default Actions `GITHUB_TOKEN` has `read:packages` and `write:packages`, but not
-the classic PAT scope `delete:packages`. Explicit manifest deletion needs either a classic
-PAT with `delete:packages` or an Actions token with administrative access to the package.
-Automatic retention is disabled on GHCR.
+The default Actions `GITHUB_TOKEN` permissions depend on the workflow's `permissions`
+and repository settings; do not assume it can write or delete without granting them. It
+does not carry the classic PAT scope `delete:packages`. Explicit manifest deletion needs
+either a classic PAT with `delete:packages` or an Actions token with administrative access
+to the package. Automatic retention is disabled on GHCR.
 
 ## Troubleshooting
 
