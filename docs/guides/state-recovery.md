@@ -39,6 +39,41 @@ The provider does not automatically retry an uncertain mutable-tag publication
 over another writer. This does not close the verification-to-write race.
 Do not re-apply merely to repair missing history metadata.
 
+## Workspace marked without state
+
+Starting with oras-state v0.6.0, the provider publishes `wsmeta-<id>` before
+the first state manifest. If that first write stops after the marker is
+published but before `state-<id>` is written, the workspace is marked but has
+no current state.
+
+The workspace can still appear in the listing. Reads fail closed with a
+missing-state diagnostic; writes and locks fail closed with `workspace ... has
+workspace marker ... but no current state: refusing to continue; recover the
+state or explicitly reset it with Delete`.
+`ListVersions` returns no versions if none were ever written; if the workspace
+had history, it still reads the retained `stver-*` tags. `GetVersion` returns
+not found only for a version that is absent. `Unlock` and `VerifyLock` remain
+usable.
+
+Do not delete `wsmeta-*` tags manually or blindly. The marker is a witness,
+not a transaction. Stop all writers and preserve any recovery state and
+history first. If the workspace was previously versioned, inspect the
+retained `stver-*` tags with `ListVersions`/`GetVersion` before resetting;
+current-state deletion does not remove them.
+
+`DeleteState` is the StateStore RPC for this reset, and the provider implements
+it as `Delete`. The tested CLI is not a universal recipe: in
+`1.17.0-alpha20260827`, `terraform workspace delete` rejects `default` and
+requires a refresh before deletion even with `-force`, which a marker-only
+workspace cannot complete. Use the provider/StateStore reset path directly
+for this case, and verify the syntax against the pinned build.
+
+The reset validates the marker, deletes `state-<id>` first and the marker
+last, and leaves the marker in place if it fails before that final DELETE. A
+lost response to the final DELETE cannot be distinguished. It does not delete
+retained `stver-*` versions; a full workspace deletion does. A valid existing
+state written by v0.6.0 needs no migration.
+
 ## Recovery procedure
 
 1. Stop all writers for the workspace, including automation and processes with

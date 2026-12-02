@@ -26,15 +26,19 @@ your Terraform configuration.
 export ORAS_TOKEN=your-registry-token
 ```
 
-For ghcr.io, `GHCR_TOKEN` and `GITHUB_TOKEN` are also checked. Required scopes:
+For ghcr.io, `GHCR_TOKEN` and `GITHUB_TOKEN` are also checked. A classic PAT needs:
 
 - `read:packages` — read state
 - `write:packages` — write state
-- `delete:packages` — **required for `max_versions` retention.** When GHCR returns HTTP 405 on manifest
-  deletion, the provider falls back to the GitHub Packages API. Without this scope, writes
-  succeed but pruning fails. Evidence precision: the 405 fallback branch is unit-tested against
-  a simulated 405 registry; live GHCR integration is env-gated and does not necessarily prove
-  the 405 branch executed. Registry-specific, not portable.
+- `delete:packages` — optional; only needed for explicit manifest deletion.
+
+GHCR does not support fine-grained PATs for registry authentication. An Actions
+`GITHUB_TOKEN` can write when the workflow grants `packages: write` and the
+repository/package policy permits it; explicit deletion also depends on those policies.
+GHCR automatic `max_versions` retention is disabled. Evidence
+precision: the 405 fallback branch is unit-tested against a simulated 405 registry; live
+GHCR integration is env-gated and does not necessarily prove the 405 branch executed.
+Registry-specific, not portable.
 
 ## Configured Credentials
 
@@ -160,8 +164,11 @@ env:
   GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-The default Actions `GITHUB_TOKEN` has `read:packages` and `write:packages` but **not**
-`delete:packages` — use a PAT if you need retention.
+The default Actions `GITHUB_TOKEN` permissions depend on the workflow's `permissions`
+and repository settings; do not assume it can write or delete without granting them. It
+does not carry the classic PAT scope `delete:packages`. Explicit manifest deletion needs
+either a classic PAT with `delete:packages` or an Actions token with administrative access
+to the package. Automatic retention is disabled on GHCR.
 
 ## Troubleshooting
 
@@ -170,7 +177,9 @@ ghcr.io, confirm the token can see the package.
 
 **405 on delete** — observed when GHCR refuses manifest deletion (the 405 fallback is unit-tested
 with a simulated 405 registry; live GHCR integration is env-gated and does not necessarily prove
-the 405 branch). The Packages API fallback needs `delete:packages`.
+the 405 branch). The Packages API fallback needs either a classic PAT with `delete:packages`
+or an Actions `GITHUB_TOKEN` with package admin access; the default token is not guaranteed
+to delete.
 
 **`x509: certificate signed by unknown authority`** — configure the correct `ca_file`.
 For an explicit local HTTPS bypass, use `tls_skip_verify = true`; it retains HTTPS.

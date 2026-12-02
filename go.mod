@@ -1,13 +1,13 @@
 module github.com/vmvarela/terraform-provider-oras
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-go v0.31.0
 	github.com/oras-project/oras-go/v3 v3.0.0
-	github.com/vmvarela/oras-state v0.2.3
+	github.com/vmvarela/oras-state v0.6.0
 )
 
 require (
@@ -36,7 +36,7 @@ require (
 	github.com/zclconf/go-cty v1.19.0 // indirect
 	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/net v0.60.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	golang.org/x/tools v0.49.0 // indirect

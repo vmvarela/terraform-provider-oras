@@ -16,13 +16,15 @@ versioned tag namespace.
 
 | Object | Tag |
 |---|---|
+| Workspace marker | `wsmeta-<sha256>` |
 | Current state | `state-<sha256>` |
 | History | `stver-<sha256>-v<N>` |
 | Lock | `locked-<sha256>` |
 | Unlocked marker | `unlocked-<sha256>` |
 
-All state and lock manifests retain `org.terraform.workspace` with the exact
-original name. This annotation is required, including for unlocked markers.
+All state, lock and workspace-marker manifests retain
+`org.terraform.workspace` with the exact original name. This annotation is
+required, including for unlocked markers.
 Tags and annotations are checked together: a legacy literal name consisting
 of 64 hex characters is **not** accepted just because its tag looks hashed.
 The complete tags are OCI-valid independently of workspace-name length.
@@ -33,9 +35,11 @@ mismatches are refused, not merged. These checks are not atomic CAS.
 
 ## Compatibility and detection
 
-This is a **breaking storage-layout change**, including for `default`.
-Use a release containing this change only with a new/explicitly migrated
-repository. Existing releases use the legacy layout.
+This is a **breaking storage-layout change** for the legacy layout, including
+for `default`. Use a release containing this change only with a new or
+explicitly migrated repository. A repository already using the hashed layout
+needs no migration: a workspace without a marker is adopted on the next
+write. Releases using the legacy layout remain on it.
 
 The legacy layout preserved tag-compatible names and otherwise used `ws-`
 plus 16 hash characters. Before each public operation the provider enumerates
@@ -45,7 +49,9 @@ repository holding only legacy locks or history. It then checks the
 original-name annotation of the workspace's own state, lock and marker tags;
 version manifests are checked when used, and listing checks every workspace
 (ADR-0002 Amendment 1). Missing metadata and mismatched identities fail
-closed. Other artifact tags are ignored.
+closed. Other artifact tags are ignored, but `wsmeta-` is reserved: a
+pre-existing unrelated tag such as `wsmeta-backup` now fails preflight; move
+it out of the reserved namespace before upgrading.
 
 There is no automatic fallback, in-place rewrite or dual-write mode. Registry
 failures propagate rather than being treated as an empty workspace.
@@ -79,7 +85,8 @@ new provider versions against the same repository.
 5. Configure the updated provider with a **separate empty OCI repository**.
    Transfer each verified payload to its exact original workspace using the
    supported state-import/push operation for the pinned Terraform alpha.
-   Do not copy legacy tags or stale lock manifests into the destination.
+   Do not copy legacy tags, stale lock manifests or workspace markers into
+   the destination.
    This guide does not promise identical CLI syntax across experimental
    Terraform builds; validate the available migration command in a sandbox.
 6. Read each destination state back and compare payload, lineage and serial

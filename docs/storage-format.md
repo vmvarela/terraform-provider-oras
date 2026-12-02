@@ -20,13 +20,16 @@ breaking and are announced in the release notes with a migration guide.
 ## 1. Repository and reserved tags
 
 One repository (`oci://<registry>/<repository>`) holds any number of
-workspaces. Tags starting with `state-`, `stver-`, `locked-` or `unlocked-`
-are **reserved**. All other tags are ignored, so the repository may also hold
-unrelated artifacts. A reserved tag that does not follow this specification
-makes the provider reject the repository (§7).
+workspaces. Tags starting with `state-`, `stver-`, `locked-`, `unlocked-` or
+`wsmeta-` are **reserved**. All other tags are ignored, so the repository may
+also hold unrelated artifacts. A reserved tag that does not follow this
+specification makes the provider reject the repository (§8). In particular, a
+pre-existing unrelated tag such as `wsmeta-backup` is now reserved and fails
+preflight; move it out of the reserved namespace before upgrading.
 
 | Tag | Points at | Present when |
 |---|---|---|
+| `wsmeta-<id>` | Workspace marker manifest (§7) | The workspace has been marked; it may exist without current state |
 | `state-<id>` | Current state manifest (§3) | The workspace has state |
 | `stver-<id>-v<N>` | State manifest of version `N` (§5) | `max_versions > 0` |
 | `locked-<id>` | Lock manifest or unlocked marker (§6) | A lock is held, or was released on a registry without manifest deletion |
@@ -42,9 +45,9 @@ the workspace name: always 64 characters, no normalization or truncation.
 For example, `default` maps to
 `37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f`.
 
-The name cannot be recovered from the tag. Every state and lock manifest
-stores it in the `org.terraform.workspace` annotation, whose value MUST hash
-to `<id>`.
+The name cannot be recovered from the tag. Every state, lock and
+workspace-marker manifest stores it in the `org.terraform.workspace`
+annotation, whose value MUST hash to `<id>`.
 
 ## 3. State manifest
 
@@ -103,12 +106,20 @@ Example (compressed state, version 2), as stored on Zot:
 | `application/vnd.terraform.statefile.v1+gzip` | The same, gzip-compressed (`compression = true`) |
 
 Readers MUST use only `layers[0]` and MUST reject any other media type. A
-state manifest without layers means "no state". The provider caps state at
-`max_state_size` (default 256 MiB), measured on the uncompressed bytes.
+state manifest MUST have exactly one layer; zero layers is invalid, not "no
+state". A zero-layer manifest under `wsmeta-<id>` is a workspace marker (§7),
+not state. The provider caps state at `max_state_size` (default 256 MiB),
+measured on the uncompressed bytes.
 
-Deleting a workspace deletes the manifest behind `state-<id>`. Every tag that
-points at that manifest disappears with it, including the current
-`stver-<id>-v<N>` tag. Older version tags and the lock are left in place.
+Deleting the current state deletes the manifest behind `state-<id>` and then
+the `wsmeta-<id>` marker. The lock is left in place. The full
+workspace-deletion path removes retained versions too.
+
+For manifests written by v0.6.0, the current and history manifests have
+distinct digests, so retained `stver-<id>-v<N>` tags survive deleting the
+current state. In older hashed repositories, `state-<id>` and a history tag
+may share a descriptor; deleting current state can remove that shared history
+tag. Inspect history before deleting current state. This needs no migration.
 
 ## 5. Versions and retention
 
@@ -116,25 +127,31 @@ When `max_versions > 0`, a write:
 
 1. Reads the current version: `org.terraform.state.version` of the manifest
    behind `state-<id>`. If that annotation is absent, it uses the highest
-   version tag whose manifest belongs to the workspace, or 0 if there is no state.
+   version tag whose manifest belongs to the workspace, or 0 if no verified
+   version tags remain.
 2. Publishes a manifest with version `current + 1`: first `state-<id>`, then
-   `stver-<id>-v<N>`, both pointing at the same digest.
+   `stver-<id>-v<N>`. The current and history manifests share the state layer
+   but have different digests: the history manifest carries
+   `org.terraform.state.history=N`, even when the bytes and timestamps match.
 
 Concurrent writers may pick the same number or skip numbers (see
 [architecture §6](architecture.md#6-versioning--allocation-race)).
 
-After each versioned write, retention runs asynchronously and best-effort:
+After each versioned write, retention is requested asynchronously on a
+best-effort basis; it may be skipped when the worker pool is full:
 
-- It keeps the `max_versions` highest versions and deletes the manifests
-  behind older version tags.
+- It keeps the `max_versions` highest versions and deletes only the exact
+  verified history manifests behind older version tags.
 - The manifest behind `state-<id>` is never deleted.
-- If a tag to keep shares a digest with a tag to delete, the kept tag first
-  moves to a fresh copy of the manifest (same layer and version, new `updated_at`).
+- A manifest still referenced by a retained tag is left in place. Retention
+  does not retag alias groups or re-resolve mutable tags.
 - If any version manifest belongs to another workspace, retention stops; the
   next write retries it.
 
-On GHCR, which answers HTTP 405 to manifest deletion, deletion falls back to
-the GitHub Packages API and requires the `delete:packages` scope.
+On GHCR, automatic version retention is disabled: `max_versions` does not
+prune history. Explicitly deleting a version may use the GitHub Packages API.
+A classic PAT needs `delete:packages`; an Actions `GITHUB_TOKEN` with
+administrative access to the package can also delete.
 
 ## 6. Locks
 
@@ -173,19 +190,59 @@ This is best-effort optimistic concurrency over mutable tags, not
 compare-and-swap. Race windows and failure behavior are described in
 [architecture](architecture.md) and ADR-0001.
 
-## 7. Reader rules
+## 7. Workspace marker
+
+A workspace marker is an OCI image manifest without payload:
+
+- `mediaType`: `application/vnd.oci.image.manifest.v1+json`
+- `artifactType`: `application/vnd.terraform.workspace.v1`
+- `config`: the OCI empty descriptor (`application/vnd.oci.empty.v1+json`, content `{}`)
+- `layers`: zero
+
+| Annotation | Value |
+|---|---|
+| `org.terraform.workspace` | Original workspace name; MUST hash to `<id>` |
+| `org.opencontainers.image.created` | Fixed `1970-01-01T00:00:00Z` so the digest is deterministic |
+
+The provider publishes `wsmeta-<id>` before the first state manifest. The
+marker is a witness, not a transaction: a crash can leave a valid marker with
+no `state-<id>`.
+
+A marker-only workspace is listed. `Get` fails closed with a missing-state
+diagnostic; writes and locks fail closed with `workspace ... has workspace
+marker ... but no current state: refusing to continue; recover the state or
+explicitly reset it with Delete`. `ListVersions` returns no versions if none were written; retained
+`stver-*` history remains readable through `ListVersions`/`GetVersion`.
+`GetVersion` returns not found only for an absent version, and
+`Unlock`/`VerifyLock` remain usable. `Delete` is the explicit
+reset: it validates and pins the marker, deletes the current state first and
+the marker last, and leaves the marker in place for a retry if it fails before
+that final DELETE. A lost response to the final DELETE cannot be
+distinguished. Do not delete `wsmeta-<id>` manually.
+
+## 8. Reader rules
 
 The provider applies these rules, and other readers should do the same:
 
-1. Reject the repository if a reserved tag's identifier is not 64 characters
-   or its version suffix is not canonical: that is a legacy or mixed layout.
+1. Reject the repository if a reserved tag's identifier is not 64 characters,
+   or if a versioned tag's version suffix is not canonical: that is a legacy
+   or mixed layout.
 2. Before trusting the manifest behind a workspace tag, require
    `org.terraform.workspace` and check that it hashes to `<id>`. A missing or
    contradictory annotation is an error, never a guess.
-3. Require `artifactType` to be empty or the expected type.
+3. Accept `artifactType` empty or the expected type for state
+   (`application/vnd.terraform.state.v1`) and lock
+   (`application/vnd.terraform.lock.v1`). A workspace marker MUST use
+   `application/vnd.terraform.workspace.v1` exactly.
 4. Bound reads: the provider caps manifests at 1 MiB and state as in §4.
-5. List workspaces from `state-<id>` tags, using the annotation rather than
-   the tag.
+5. List workspaces from `state-<id>` and `wsmeta-<id>` tags, using the
+   annotation rather than the tag. A workspace with only `wsmeta-<id>` is
+   listed but has no current state.
+6. A `wsmeta-<id>` manifest MUST have zero layers and the workspace annotation.
+
+Preflight checks reserved tag names across the repository. Marker content is
+validated when the marker is used; the provider does not revalidate every
+marker on every operation.
 
 Which checks run on each operation, and what they cost, is recorded in
 [ADR-0002](../.agents/decisions/0002-workspace-identifiers.md) (Amendment 1).
