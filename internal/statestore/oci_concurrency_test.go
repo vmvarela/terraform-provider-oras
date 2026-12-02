@@ -1125,6 +1125,7 @@ func TestStateStoreStateRetryFailClosed(t *testing.T) {
 	statePuts := 0
 	stateTagReads := 0 // HEAD/GET on the state tag after the first PUT failed
 	firstPutFailed := false
+	armed := false
 	firstRejected := make(chan struct{}, 1)
 	observing := make(chan struct{}, 1)
 	release := make(chan struct{})
@@ -1135,6 +1136,9 @@ func TestStateStoreStateRetryFailClosed(t *testing.T) {
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		if !armed {
+			return nil, 0
+		}
 		switch r.Method {
 		case http.MethodPut:
 			statePuts++
@@ -1163,6 +1167,19 @@ func TestStateStoreStateRetryFailClosed(t *testing.T) {
 		return nil, 0
 	}
 	_, reg, ssd := newConcurrencyStore(t, "", gate)
+
+	// Seed an existing state. oras-state fails closed when a workspace marker
+	// exists without current state, so starting from an empty workspace would
+	// make B's write fail before it reaches the observation gap.
+	seedWriter := testNewInstance(t, ssd)
+	seedResp := &fwss.WriteResponse{}
+	seedWriter.Write(ctx, fwss.WriteRequest{StateID: "default", StateBytes: []byte("payload-initial")}, seedResp)
+	if seedResp.Diagnostics.HasError() {
+		t.Fatalf("seed write: %v", seedResp.Diagnostics)
+	}
+	mu.Lock()
+	armed = true
+	mu.Unlock()
 
 	// A is the registered lock holder: its writes take the verified path.
 	locker := testNewInstance(t, ssd)
