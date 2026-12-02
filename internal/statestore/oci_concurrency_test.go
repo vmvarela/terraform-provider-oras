@@ -1166,12 +1166,14 @@ func TestStateStoreStateRetryFailClosed(t *testing.T) {
 		}
 		return nil, 0
 	}
-	_, reg, ssd := newConcurrencyStore(t, "", gate)
+	reg, baseURL := newConcurrencyRegistry(t, gate)
+	_, ssdA := newConfiguredStore(t, "", baseURL, 0)
+	_, ssdB := newConfiguredStore(t, "", baseURL, 0)
 
 	// Seed an existing state. oras-state fails closed when a workspace marker
 	// exists without current state, so starting from an empty workspace would
 	// make B's write fail before it reaches the observation gap.
-	seedWriter := testNewInstance(t, ssd)
+	seedWriter := testNewInstance(t, ssdA)
 	seedResp := &fwss.WriteResponse{}
 	seedWriter.Write(ctx, fwss.WriteRequest{StateID: "default", StateBytes: []byte("payload-initial")}, seedResp)
 	if seedResp.Diagnostics.HasError() {
@@ -1182,15 +1184,15 @@ func TestStateStoreStateRetryFailClosed(t *testing.T) {
 	mu.Unlock()
 
 	// A is the registered lock holder: its writes take the verified path.
-	locker := testNewInstance(t, ssd)
+	locker := testNewInstance(t, ssdA)
 	lockResp := &fwss.LockResponse{}
 	locker.Lock(ctx, fwss.LockRequest{StateID: "default", Operation: "apply"}, lockResp)
 	if lockResp.Diagnostics.HasError() {
 		t.Fatalf("lock: %v", lockResp.Diagnostics)
 	}
 
-	aWriter := testNewInstance(t, ssd)
-	bWriter := testNewInstance(t, ssd) // -lock=false path: no local registration
+	aWriter := testNewInstance(t, ssdA)
+	bWriter := testNewInstance(t, ssdB) // -lock=false path: separate store configuration, no local registration
 
 	aResp := &fwss.WriteResponse{}
 	var wg sync.WaitGroup
@@ -1241,7 +1243,7 @@ func TestStateStoreStateRetryFailClosed(t *testing.T) {
 		t.Errorf("final state = %q, want %q (A must not overwrite B's newer write)", finalResp.StateBytes, "payload-b")
 	}
 	// A's registration must be intact throughout (B never registered).
-	if id, ok := ssd.lockFor("default"); !ok || id != lockResp.LockID {
+	if id, ok := ssdA.lockFor("default"); !ok || id != lockResp.LockID {
 		t.Errorf("A's registration = (%q, %v), want (%q, true); B's write must not touch the registry", id, ok, lockResp.LockID)
 	}
 	mu.Lock()

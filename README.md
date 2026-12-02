@@ -57,6 +57,10 @@ a separate empty repository. Stop all writers and follow the
 [workspace migration guide](docs/guides/workspace-migration.md) before upgrading.
 Do not mix old and new provider versions against the same repository.
 
+Starting with the v0.6.0 engine, `wsmeta-` is reserved for workspace markers.
+A pre-existing unrelated tag such as `wsmeta-backup` fails preflight; move it
+out of the reserved namespace before upgrading. Valid hashed state needs no migration.
+
 ## HTTP and TLS configuration
 
 HTTPS with certificate verification remains the default. Use `plain_http = true`

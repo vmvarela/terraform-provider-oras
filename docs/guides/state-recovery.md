@@ -39,6 +39,28 @@ The provider does not automatically retry an uncertain mutable-tag publication
 over another writer. This does not close the verification-to-write race.
 Do not re-apply merely to repair missing history metadata.
 
+## Workspace marked without state
+
+Starting with oras-state v0.6.0, the provider publishes `wsmeta-<id>` before
+the first state manifest. If that first write stops after the marker is
+published but before `state-<id>` is written, the workspace is marked but has
+no current state.
+
+The workspace can still appear in the listing. Reads, writes and locks fail
+closed with `workspace ... has workspace marker ... but no current state:
+refusing to continue; recover the state or explicitly reset it with Delete`.
+`ListVersions` is empty and `GetVersion` returns not found; `Unlock` and
+`VerifyLock` remain usable.
+
+Do not delete `wsmeta-*` tags manually or blindly. The marker is a witness,
+not a transaction. Stop all writers, preserve any recovery state, and use the
+explicit Terraform StateStore reset (`DeleteState`, implemented by the
+provider as `Delete`) instead. That reset validates the marker, deletes
+`state-<id>` first and the marker last, and leaves the marker in place if it
+fails so it can be retried. The tested Terraform CLI is an experimental alpha;
+verify the state-reset/workspace-deletion syntax for that build. A valid
+existing state written by v0.6.0 needs no migration.
+
 ## Recovery procedure
 
 1. Stop all writers for the workspace, including automation and processes with
