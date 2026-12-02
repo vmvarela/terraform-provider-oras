@@ -112,9 +112,14 @@ not state. The provider caps state at `max_state_size` (default 256 MiB),
 measured on the uncompressed bytes.
 
 Deleting the current state deletes the manifest behind `state-<id>` and then
-the `wsmeta-<id>` marker. Retained `stver-<id>-v<N>` history tags and the lock
-are left in place. The full workspace-deletion path removes the retained
-versions too.
+the `wsmeta-<id>` marker. The lock is left in place. The full
+workspace-deletion path removes retained versions too.
+
+For manifests written by v0.6.0, the current and history manifests have
+distinct digests, so retained `stver-<id>-v<N>` tags survive deleting the
+current state. In older hashed repositories, `state-<id>` and a history tag
+may share a descriptor; deleting current state can remove that shared history
+tag. Inspect history before deleting current state. This needs no migration.
 
 ## 5. Versions and retention
 
@@ -200,10 +205,10 @@ The provider publishes `wsmeta-<id>` before the first state manifest. The
 marker is a witness, not a transaction: a crash can leave a valid marker with
 no `state-<id>`.
 
-A marker-only workspace is listed, but reads, writes and locks fail closed.
-The write/lock diagnostic is `workspace ... has workspace marker ... but no
-current state: refusing to continue; recover the state or explicitly reset it
-with Delete`. `ListVersions` returns no versions if none were written; retained
+A marker-only workspace is listed. `Get` fails closed with a missing-state
+diagnostic; writes and locks fail closed with `workspace ... has workspace
+marker ... but no current state: refusing to continue; recover the state or
+explicitly reset it with Delete`. `ListVersions` returns no versions if none were written; retained
 `stver-*` history remains readable through `ListVersions`/`GetVersion`.
 `GetVersion` returns not found only for an absent version, and
 `Unlock`/`VerifyLock` remain usable. `Delete` is the explicit
@@ -222,9 +227,10 @@ The provider applies these rules, and other readers should do the same:
 2. Before trusting the manifest behind a workspace tag, require
    `org.terraform.workspace` and check that it hashes to `<id>`. A missing or
    contradictory annotation is an error, never a guess.
-3. Require `artifactType` to be empty for state manifests and exactly the
-   expected type for lock (`application/vnd.terraform.lock.v1`) and workspace
-   marker (`application/vnd.terraform.workspace.v1`) manifests.
+3. Accept `artifactType` empty or the expected type for state
+   (`application/vnd.terraform.state.v1`) and lock
+   (`application/vnd.terraform.lock.v1`). A workspace marker MUST use
+   `application/vnd.terraform.workspace.v1` exactly.
 4. Bound reads: the provider caps manifests at 1 MiB and state as in §4.
 5. List workspaces from `state-<id>` and `wsmeta-<id>` tags, using the
    annotation rather than the tag. A workspace with only `wsmeta-<id>` is

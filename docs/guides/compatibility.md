@@ -43,7 +43,7 @@ terraform init -enable-pluggable-state-storage-experiment
 | Registry | Status | Notes |
 |----------|--------|-------|
 | Zot 2.1.0 | **Tested** | Used by the CI end-to-end job; the local example targets a registry at `localhost:5001` but does not pin its version |
-| ghcr.io | Tested by `oras-state` | The engine's GHCR integration is live-tested upstream; pruning needs `delete:packages` |
+| ghcr.io | Tested by `oras-state` | The engine's GHCR integration is live-tested upstream; automatic pruning is disabled, explicit deletion needs `delete:packages` |
 | Other OCI registries | Untested | Behavior is registry-specific; see the [provider overview](../index.md) |
 
 CI runs a single Terraform alpha end-to-end job — it does not exercise a matrix

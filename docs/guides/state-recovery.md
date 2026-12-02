@@ -46,9 +46,10 @@ the first state manifest. If that first write stops after the marker is
 published but before `state-<id>` is written, the workspace is marked but has
 no current state.
 
-The workspace can still appear in the listing. Reads, writes and locks fail
-closed with `workspace ... has workspace marker ... but no current state:
-refusing to continue; recover the state or explicitly reset it with Delete`.
+The workspace can still appear in the listing. Reads fail closed with a
+missing-state diagnostic; writes and locks fail closed with `workspace ... has
+workspace marker ... but no current state: refusing to continue; recover the
+state or explicitly reset it with Delete`.
 `ListVersions` returns no versions if none were ever written; if the workspace
 had history, it still reads the retained `stver-*` tags. `GetVersion` returns
 not found only for a version that is absent. `Unlock` and `VerifyLock` remain

@@ -30,11 +30,10 @@ For ghcr.io, `GHCR_TOKEN` and `GITHUB_TOKEN` are also checked. Required scopes:
 
 - `read:packages` — read state
 - `write:packages` — write state
-- `delete:packages` — **required for `max_versions` retention.** When GHCR returns HTTP 405 on manifest
-  deletion, the provider falls back to the GitHub Packages API. Without this scope, writes
-  succeed but pruning fails. Evidence precision: the 405 fallback branch is unit-tested against
-  a simulated 405 registry; live GHCR integration is env-gated and does not necessarily prove
-  the 405 branch executed. Registry-specific, not portable.
+- `delete:packages` — optional; only needed for explicit manifest deletion. GHCR automatic
+  `max_versions` retention is disabled. Evidence precision: the 405 fallback branch is
+  unit-tested against a simulated 405 registry; live GHCR integration is env-gated and does
+  not necessarily prove the 405 branch executed. Registry-specific, not portable.
 
 ## Configured Credentials
 
@@ -161,7 +160,8 @@ env:
 ```
 
 The default Actions `GITHUB_TOKEN` has `read:packages` and `write:packages` but **not**
-`delete:packages` — use a PAT if you need retention.
+`delete:packages` — use a PAT only if you explicitly delete manifests. Retention is disabled
+on GHCR.
 
 ## Troubleshooting
 
