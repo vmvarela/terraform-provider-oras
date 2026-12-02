@@ -79,7 +79,7 @@ A runnable version lives in [`examples/main.tf`](../examples/main.tf).
 | `url`            | ✓        | —                     | `oci://<registry>/<repository>`; registry may include a port |
 | `compression`    |          | `false`               | Gzip the state layer |
 | `lock_ttl`       |          | —                     | Non-renewing lease (`15m`, `1h`), based on local clocks. Expiry can refuse state persistence after infrastructure changes. Unset/`0` means locks never expire |
-| `max_versions`   |          | `0` (versioning disabled) | Versions retained per workspace. `1` requests only the current state; `0` keeps no version tags and allocates no versions. Retention is best-effort on other registries and disabled on GHCR, so history may remain |
+| `max_versions`   |          | `0` (versioning disabled) | Versions retained per workspace. `1` targets the latest version tag in addition to the current state; `0` creates no version tags and prunes none. Retention is best-effort on other registries and disabled on GHCR, so history may remain |
 | `max_state_size` |          | `268435456` (256 MiB) | Hard read/write limit; guards against a corrupted or malicious layer |
 
 ## Provider Arguments
