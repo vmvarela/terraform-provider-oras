@@ -51,11 +51,13 @@ preserve recovery state and inspect the remote snapshot before retrying.
 
 ## Workspace layout upgrade
 
-This branch changes **all workspace identifiers**, including `default`, to
-full SHA-256. Existing repositories are rejected until explicitly migrated to
-a separate empty repository. Stop all writers and follow the
-[workspace migration guide](docs/guides/workspace-migration.md) before upgrading.
-Do not mix old and new provider versions against the same repository.
+This branch moves the **legacy layout** to full SHA-256 workspace identifiers,
+including `default`. Repositories still using the legacy layout are rejected
+until explicitly migrated to a separate empty repository. Stop all writers and
+follow the [workspace migration guide](docs/guides/workspace-migration.md)
+before upgrading. Repositories already using the hashed layout need no
+migration: a workspace without a marker is adopted on the next write. Do not
+mix old and new provider versions against the same repository.
 
 Starting with the v0.6.0 engine, `wsmeta-` is reserved for workspace markers.
 A pre-existing unrelated tag such as `wsmeta-backup` fails preflight; move it

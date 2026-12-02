@@ -111,10 +111,10 @@ state". A zero-layer manifest under `wsmeta-<id>` is a workspace marker (§7),
 not state. The provider caps state at `max_state_size` (default 256 MiB),
 measured on the uncompressed bytes.
 
-Deleting a workspace deletes the manifest behind `state-<id>` and then the
-`wsmeta-<id>` marker. Every tag that points at the current state manifest
-disappears with it, including the current `stver-<id>-v<N>` tag. Older version
-tags and the lock are left in place.
+Deleting the current state deletes the manifest behind `state-<id>` and then
+the `wsmeta-<id>` marker. Retained `stver-<id>-v<N>` history tags and the lock
+are left in place. The full workspace-deletion path removes the retained
+versions too.
 
 ## 5. Versions and retention
 
@@ -124,23 +124,26 @@ When `max_versions > 0`, a write:
    behind `state-<id>`. If that annotation is absent, it uses the highest
    version tag whose manifest belongs to the workspace, or 0 if there is no state.
 2. Publishes a manifest with version `current + 1`: first `state-<id>`, then
-   `stver-<id>-v<N>`, both pointing at the same digest.
+   `stver-<id>-v<N>`. The current and history manifests share the state layer
+   but have different digests: the history manifest carries
+   `org.terraform.state.history=N`, even when the bytes and timestamps match.
 
 Concurrent writers may pick the same number or skip numbers (see
 [architecture §6](architecture.md#6-versioning--allocation-race)).
 
 After each versioned write, retention runs asynchronously and best-effort:
 
-- It keeps the `max_versions` highest versions and deletes the manifests
-  behind older version tags.
+- It keeps the `max_versions` highest versions and deletes only the exact
+  verified history manifests behind older version tags.
 - The manifest behind `state-<id>` is never deleted.
-- If a tag to keep shares a digest with a tag to delete, the kept tag first
-  moves to a fresh copy of the manifest (same layer and version, new `updated_at`).
+- A manifest still referenced by a retained tag is left in place. Retention
+  does not retag alias groups or re-resolve mutable tags.
 - If any version manifest belongs to another workspace, retention stops; the
   next write retries it.
 
-On GHCR, which answers HTTP 405 to manifest deletion, deletion falls back to
-the GitHub Packages API and requires the `delete:packages` scope.
+On GHCR, automatic version retention is disabled: `max_versions` does not
+prune history. Explicitly deleting a version may use the GitHub Packages API
+and requires the `delete:packages` scope.
 
 ## 6. Locks
 
@@ -197,13 +200,17 @@ The provider publishes `wsmeta-<id>` before the first state manifest. The
 marker is a witness, not a transaction: a crash can leave a valid marker with
 no `state-<id>`.
 
-A marker-only workspace is listed, but `Get`, `Put` and `Lock` fail closed
-with `workspace ... has workspace marker ... but no current state: refusing to
-continue; recover the state or explicitly reset it with Delete`. `ListVersions`
-returns no versions, `GetVersion` returns not found, and `Unlock`/`VerifyLock`
-remain usable. `Delete` is the explicit reset: it validates and pins the
-marker, deletes the current state first and the marker last, and leaves the
-marker in place for a retry if it fails. Do not delete `wsmeta-<id>` manually.
+A marker-only workspace is listed, but reads, writes and locks fail closed.
+The write/lock diagnostic is `workspace ... has workspace marker ... but no
+current state: refusing to continue; recover the state or explicitly reset it
+with Delete`. `ListVersions` returns no versions if none were written; retained
+`stver-*` history remains readable through `ListVersions`/`GetVersion`.
+`GetVersion` returns not found only for an absent version, and
+`Unlock`/`VerifyLock` remain usable. `Delete` is the explicit
+reset: it validates and pins the marker, deletes the current state first and
+the marker last, and leaves the marker in place for a retry if it fails before
+that final DELETE. A lost response to the final DELETE cannot be
+distinguished. Do not delete `wsmeta-<id>` manually.
 
 ## 8. Reader rules
 
@@ -215,12 +222,18 @@ The provider applies these rules, and other readers should do the same:
 2. Before trusting the manifest behind a workspace tag, require
    `org.terraform.workspace` and check that it hashes to `<id>`. A missing or
    contradictory annotation is an error, never a guess.
-3. Require `artifactType` to be empty or the expected type.
+3. Require `artifactType` to be empty for state manifests and exactly the
+   expected type for lock (`application/vnd.terraform.lock.v1`) and workspace
+   marker (`application/vnd.terraform.workspace.v1`) manifests.
 4. Bound reads: the provider caps manifests at 1 MiB and state as in §4.
 5. List workspaces from `state-<id>` and `wsmeta-<id>` tags, using the
    annotation rather than the tag. A workspace with only `wsmeta-<id>` is
    listed but has no current state.
 6. A `wsmeta-<id>` manifest MUST have zero layers and the workspace annotation.
+
+Preflight checks reserved tag names across the repository. Marker content is
+validated when the marker is used; the provider does not revalidate every
+marker on every operation.
 
 Which checks run on each operation, and what they cost, is recorded in
 [ADR-0002](../.agents/decisions/0002-workspace-identifiers.md) (Amendment 1).

@@ -643,11 +643,24 @@ func TestStateStoreConcurrentLockUnlockMix(t *testing.T) {
 // exercise the -lock=false path. Layer: Go-race + distributed (LWW documented).
 func TestStateStoreConcurrentStateWritesLWW(t *testing.T) {
 	ctx := context.Background()
-	_, _, ssd := newTestStore(t)
+	_, baseURL := newConcurrencyRegistry(t, nil)
+	_, ssdA := newConfiguredStore(t, "", baseURL, 0)
+	_, ssdB := newConfiguredStore(t, "", baseURL, 0)
 
-	// Writer 0 holds a registered local lock; writers 1..n-1 are the
-	// -lock=false path (no local registration, write proceeds unverified).
-	holder := testNewInstance(t, ssd)
+	// Seed a state before the race. A failed first write can leave only the
+	// workspace marker, which v0.6.0 rejects until the state is explicitly
+	// reset; that is not the LWW scenario under test.
+	seed := testNewInstance(t, ssdA)
+	seedResp := &fwss.WriteResponse{}
+	seed.Write(ctx, fwss.WriteRequest{StateID: "default", StateBytes: []byte("lww-payload-seed")}, seedResp)
+	if seedResp.Diagnostics.HasError() {
+		t.Fatalf("seed: %v", seedResp.Diagnostics)
+	}
+
+	// Writer 0 holds a registered local lock; writers 1..n-1 use a separate
+	// store configuration, so they do not see that registration and exercise
+	// the -lock=false path.
+	holder := testNewInstance(t, ssdA)
 	lockResp := &fwss.LockResponse{}
 	holder.Lock(ctx, fwss.LockRequest{StateID: "default", Operation: "apply"}, lockResp)
 	if lockResp.Diagnostics.HasError() {
@@ -659,7 +672,11 @@ func TestStateStoreConcurrentStateWritesLWW(t *testing.T) {
 	instances := make([]*OCIStateStore, n)
 	for i := range instances {
 		payloads[i] = "lww-payload-" + string(rune('a'+i))
-		instances[i] = testNewInstance(t, ssd)
+		if i == 0 {
+			instances[i] = testNewInstance(t, ssdA)
+		} else {
+			instances[i] = testNewInstance(t, ssdB)
+		}
 	}
 
 	writeOK := make([]bool, n)
@@ -1012,6 +1029,16 @@ func TestStateStoreConcurrentWritesVersionRetention(t *testing.T) {
 	ctx := context.Background()
 	reg, baseURL := newConcurrencyRegistry(t, nil)
 	_, ssd := newConfiguredStore(t, "", baseURL, 3)
+
+	// Seed a state before the race. A failed first write can leave only the
+	// workspace marker, which v0.6.0 rejects until the state is explicitly
+	// reset; that is not the retention race under test.
+	seed := testNewInstance(t, ssd)
+	seedResp := &fwss.WriteResponse{}
+	seed.Write(ctx, fwss.WriteRequest{StateID: "default", StateBytes: []byte("vret-payload-seed")}, seedResp)
+	if seedResp.Diagnostics.HasError() {
+		t.Fatalf("seed: %v", seedResp.Diagnostics)
+	}
 
 	const n = 8
 	payloads := make([]string, n)

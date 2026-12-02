@@ -35,9 +35,11 @@ mismatches are refused, not merged. These checks are not atomic CAS.
 
 ## Compatibility and detection
 
-This is a **breaking storage-layout change**, including for `default`.
-Use a release containing this change only with a new/explicitly migrated
-repository. Existing releases use the legacy layout.
+This is a **breaking storage-layout change** for the legacy layout, including
+for `default`. Use a release containing this change only with a new or
+explicitly migrated repository. A repository already using the hashed layout
+needs no migration: a workspace without a marker is adopted on the next
+write. Releases using the legacy layout remain on it.
 
 The legacy layout preserved tag-compatible names and otherwise used `ws-`
 plus 16 hash characters. Before each public operation the provider enumerates
