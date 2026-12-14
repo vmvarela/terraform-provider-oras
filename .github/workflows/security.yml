@@ -48,7 +48,7 @@ jobs:
               raise SystemExit("gosec SARIF is empty")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write("exists=true\n")
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: ${{ !cancelled() && steps.sarif.outputs.exists == 'true' }}
         with:
           sarif_file: ${{ runner.temp }}/gosec.sarif
