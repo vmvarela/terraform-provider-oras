@@ -334,12 +334,14 @@ func (s *OCIStateStore) Read(ctx context.Context, req fwss.ReadRequest, resp *fw
 //
 // fwss.WriteRequest carries no LockID, so ownership is checked against locks
 // this instance acquired: if we hold a registered lock for the StateID, the
-// remote lock must still be ours (orasstate.Client.VerifyLock) before writing —
-// a lost lock means another client won, and we refuse to overwrite their
-// state. If we hold NO local lock (e.g. Terraform's explicit -lock=false
-// usage, where Lock is never called), the write proceeds unverified: this is
-// best-effort ownership checking, not enforcement. OCI tags have no CAS, so
-// even a passing check cannot close the verify→Put race.
+// remote lock must still be ours before writing — a lost lock means another
+// client won, and we refuse to overwrite their state. VerifyLock keeps the
+// pre-publication diagnostics; PutLocked re-verifies ownership and the stored
+// lease after staging, just before publishing. If we hold NO local lock
+// (e.g. Terraform's explicit -lock=false usage, where Lock is never called),
+// the write proceeds unverified: this is best-effort ownership checking, not
+// enforcement. OCI tags have no CAS, so even passing checks cannot close the
+// verify→publish race.
 func (s *OCIStateStore) Write(ctx context.Context, req fwss.WriteRequest, resp *fwss.WriteResponse) {
 	localLockID, held := s.shared.lockFor(req.StateID)
 	if held {
@@ -361,6 +363,10 @@ func (s *OCIStateStore) Write(ctx context.Context, req fwss.WriteRequest, resp *
 			)
 			return
 		}
+		if err := s.client.PutLocked(ctx, req.StateID, localLockID, req.StateBytes); err != nil {
+			addPublicationDiagnostic(&resp.Diagnostics, req.StateID, err)
+		}
+		return
 	}
 
 	if err := s.client.Put(ctx, req.StateID, req.StateBytes); err != nil {
