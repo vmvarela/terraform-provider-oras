@@ -86,8 +86,8 @@ github.com/vmihailenco/msgpack/v5 v5.4.1 h1:cQriyiUvjTwOHg8QZaPihLWeRAAVoCpE00IU
 github.com/vmihailenco/msgpack/v5 v5.4.1/go.mod h1:GaZTsDaehaPpQVyxrf5mtQlH+pc21PIudVV/E3rRQok=
 github.com/vmihailenco/tagparser/v2 v2.0.0 h1:y09buUbR+b5aycVFQs/g70pqKVZNBmxwAhO7/IwNM9g=
 github.com/vmihailenco/tagparser/v2 v2.0.0/go.mod h1:Wri+At7QHww0WTrCBeu4J6bNtoV6mEfg5OIWRZA9qds=
-github.com/vmvarela/oras-state v0.7.0 h1:Hsjl/m9/+UeBSZw1WKtv/pqsHPSzUUV86mORVUVU3Sk=
-github.com/vmvarela/oras-state v0.7.0/go.mod h1:7KweYRX9CVuw1o4RHrq8dbMlH2cfUpq2DnVZLg9nqdI=
+github.com/vmvarela/oras-state v0.7.1 h1:yYgVDOSrYuX3nUXK12zZGkTJ8JlBqcVN6Gzpj2WuFPU=
+github.com/vmvarela/oras-state v0.7.1/go.mod h1:7KweYRX9CVuw1o4RHrq8dbMlH2cfUpq2DnVZLg9nqdI=
 github.com/zclconf/go-cty v1.19.0 h1:IV8WdqYZc2c5rLX9bEoLNXKojBAp0MZPBHMIrCoa/s4=
 github.com/zclconf/go-cty v1.19.0/go.mod h1:12W89jGn3JCOIQi7infWr9m80rOkb5RNYJqXMZcN4c8=
 github.com/zclconf/go-cty-debug v0.0.0-20240509010212-0d6042c53940 h1:4r45xpDWB6ZMSMNJFMOjqrGHynW3DIBuR2H9j0ug+Mo=
