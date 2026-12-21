@@ -3,7 +3,7 @@ module github.com/vmvarela/terraform-provider-oras
 go 1.26.12
 
 require (
-	github.com/hashicorp/hcl/v2 v2.25.0
+	github.com/hashicorp/hcl/v2 v2.26.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-go v0.31.0
 	github.com/oras-project/oras-go/v3 v3.1.0
