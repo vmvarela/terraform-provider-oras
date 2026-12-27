@@ -24,25 +24,12 @@ categories:
         type: 'docs'
   - title: '🧰 Maintenance'
     semver-increment: 'patch'
-change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
+change-template: '- $CHANGE_TITLE $CHANGE_AUTHORS ($CHANGE_REFERENCE)'
 change-title-escapes: '\<*_&'
 # Keep historical prereleases in version resolution while stable releases
 # remain the normal publication path.
 include-pre-releases: true
 sync-labels: true
-autolabeler:
-  - labels:
-      - 'enhancement'
-    title:
-      - '/^feat(\(.+\))?!?:/i'
-  - labels:
-      - 'bug'
-    title:
-      - '/^fix(\(.+\))?!?:/i'
-  - labels:
-      - 'documentation'
-    title:
-      - '/^docs(\(.+\))?!?:/i'
 template: |
   ## What's Changed
 
