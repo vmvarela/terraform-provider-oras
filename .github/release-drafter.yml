@@ -30,19 +30,6 @@ change-title-escapes: '\<*_&'
 # remain the normal publication path.
 include-pre-releases: true
 sync-labels: true
-autolabeler:
-  - labels:
-      - 'enhancement'
-    title:
-      - '/^feat(\(.+\))?!?:/i'
-  - labels:
-      - 'bug'
-    title:
-      - '/^fix(\(.+\))?!?:/i'
-  - labels:
-      - 'documentation'
-    title:
-      - '/^docs(\(.+\))?!?:/i'
 template: |
   ## What's Changed
 
